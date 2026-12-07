@@ -1,0 +1,34 @@
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','user')), disabled BOOLEAN NOT NULL DEFAULT FALSE, quota INTEGER NOT NULL DEFAULT 0 CHECK(quota>=0), reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved>=0 AND reserved<=quota), storage_limit BIGINT NOT NULL DEFAULT 5368709120, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invitations (id TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, email TEXT, expires_at TEXT NOT NULL, used_by TEXT REFERENCES users(id), created_by TEXT NOT NULL REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), name TEXT NOT NULL, timeline JSONB NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, bytes BIGINT NOT NULL, duration DOUBLE PRECISION NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, has_audio BOOLEAN NOT NULL DEFAULT FALSE, object_key TEXT NOT NULL UNIQUE, source TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL CHECK(kind IN ('generation','export')), status TEXT NOT NULL, input JSONB NOT NULL, provider_id TEXT, result_asset_id TEXT REFERENCES assets(id), progress INTEGER NOT NULL DEFAULT 0, error TEXT, idempotency_key TEXT NOT NULL, quota_reserved BOOLEAN NOT NULL DEFAULT FALSE, cancel_requested BOOLEAN NOT NULL DEFAULT FALSE, lease_until TEXT, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(user_id,idempotency_key));
+CREATE TABLE IF NOT EXISTS quota_ledger (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), task_id TEXT REFERENCES tasks(id), action TEXT NOT NULL, amount INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (id TEXT PRIMARY KEY, user_id TEXT, action TEXT NOT NULL, detail JSONB NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS login_attempts (id TEXT PRIMARY KEY, identity TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
+CREATE TABLE IF NOT EXISTS project_versions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, timeline JSONB NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS tasks_status_idx ON tasks(status,lease_until);
+CREATE INDEX IF NOT EXISTS assets_user_idx ON assets(user_id);
+CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS attempts_identity_idx ON login_attempts(identity,created_at);
+INSERT INTO settings(key,value) VALUES('generation_paused','false') ON CONFLICT DO NOTHING;
+-- AI 编导 (2026-11-09): script conversations, skills library, reusable style cards.
+CREATE TABLE IF NOT EXISTS style_cards (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, source_asset_id TEXT, metrics JSONB NOT NULL DEFAULT '{}', style JSONB NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, model TEXT NOT NULL DEFAULT 'auto', skill_id TEXT, style_card_id TEXT, brief JSONB NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK(role IN ('user','assistant')), content TEXT NOT NULL DEFAULT '', reasoning TEXT NOT NULL DEFAULT '', attachments JSONB NOT NULL DEFAULT '[]', intent TEXT, model TEXT, storyboard JSONB, style_card_id TEXT, shot_tasks JSONB NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'done', error TEXT, usage JSONB, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, category TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'video', summary TEXT NOT NULL, instructions TEXT NOT NULL, cover_asset_id TEXT, preferred_model TEXT, default_duration INTEGER, default_ratio TEXT, published BOOLEAN NOT NULL DEFAULT FALSE, hidden BOOLEAN NOT NULL DEFAULT FALSE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS skill_favorites (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, skill_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id,skill_id));
+CREATE TABLE IF NOT EXISTS skill_uses (skill_id TEXT PRIMARY KEY, uses INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS chat_usage (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, model TEXT NOT NULL, prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS conversations_user_idx ON conversations(user_id,updated_at);
+CREATE INDEX IF NOT EXISTS messages_conv_idx ON messages(conversation_id,created_at);
+CREATE INDEX IF NOT EXISTS skills_pub_idx ON skills(published,hidden);
+CREATE INDEX IF NOT EXISTS chat_usage_user_idx ON chat_usage(user_id,created_at);
+CREATE INDEX IF NOT EXISTS style_cards_user_idx ON style_cards(user_id,created_at);
+INSERT INTO settings(key,value) VALUES('director_paused','false') ON CONFLICT DO NOTHING;
+INSERT INTO settings(key,value) VALUES('director_disabled_models','[]') ON CONFLICT DO NOTHING;
+-- 链接读取 (2026-11-11): one row per link the user had Zomio read, reused for a day.
+CREATE TABLE IF NOT EXISTS link_imports (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, url TEXT NOT NULL, asset_ids JSONB NOT NULL DEFAULT '[]', info JSONB NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS link_imports_user_idx ON link_imports(user_id,url,created_at);

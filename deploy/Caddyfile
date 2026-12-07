@@ -1,0 +1,7 @@
+# Replace studio.example.com with your domain. DNS must resolve to this server.
+studio.example.com {
+    request_body { max_size 201MB }
+    reverse_proxy 127.0.0.1:3000
+    header Strict-Transport-Security "max-age=31536000"
+    # No access log is enabled here; do not log cookies, prompts or credentials.
+}

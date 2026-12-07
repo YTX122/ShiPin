@@ -1,0 +1,87 @@
+name: zomio-video
+x-app: &app
+  build: .
+  image: zomio-video:local
+  restart: unless-stopped
+  env_file: .env
+  environment: &app-env
+    RUNTIME_MODE: production
+    DATA_DIR: /app/data
+    DATABASE_URL: postgresql://zomio:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/zomio
+    REDIS_URL: redis://redis:6379
+    S3_ENDPOINT: http://minio:9000
+    S3_ACCESS_KEY: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+    S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    S3_BUCKET: zomio-private
+    FONT_PATH: /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
+  volumes:
+    - workdata:/app/data
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    minio: { condition: service_healthy }
+  security_opt: [no-new-privileges:true]
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zomio
+      POSTGRES_USER: zomio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U zomio -d zomio']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  redis:
+    image: redis:7.4-bookworm
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
+    restart: unless-stopped
+    volumes: [redis:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  minio:
+    image: ${MINIO_IMAGE:?set an audited MinIO image reference pinned by digest}
+    command: server /data --console-address :9001
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes: [minio:/data]
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:9000/minio/health/live]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  web:
+    <<: *app
+    ports: ['127.0.0.1:3000:3000']
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://localhost:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+  worker:
+    <<: *app
+    command: [npm, run, worker]
+    healthcheck:
+      test: [CMD, node, --import, tsx, scripts/worker-health.ts]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+volumes:
+  postgres:
+  redis:
+  minio:
+  workdata:

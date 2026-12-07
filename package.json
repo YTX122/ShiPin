@@ -1,0 +1,48 @@
+{
+  "name": "zomio-video-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "worker": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx src/server/worker.ts",
+    "setup": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/setup.ts",
+    "migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:media": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/verify-media.ts",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,tsx}\" \"*.{json,ts,yml}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/*.{ts,mjs}\" \"tests/**/*.{ts,tsx}\" \"*.{json,ts,yml}\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.900.0",
+    "@electric-sql/pglite": "^0.3.0",
+    "@fal-ai/client": "^1.6.0",
+    "bullmq": "^5.0.0",
+    "dotenv": "^17.0.0",
+    "file-type": "^21.0.0",
+    "ioredis": "^5.0.0",
+    "lucide-react": "^0.468.0",
+    "next": "^16.4.3",
+    "pg": "^8.16.0",
+    "playwright-core": "^1.64.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "prettier": "^3.9.10",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
